@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<!--
+  DIRECTRICES DE DISEÑO (ver ../DESIGN_GUIDELINES.md):
+  - Panel 16:9 oscuro opaco sin controles nativos (<select>, <input type="checkbox|time">).
+  - Usar .ui-btn, .ui-input, .ui-switch, .ui-slider, .custom-select y .segmented-control.
+  - Creación de tickets unificada inline (sin modales). Mantener atributos ARIA y roles.
+-->
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Imperio Roleplay - Sistema de Soporte</title>
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <div id="app" class="overlay hidden">
+        <div id="mainWindow" class="window">
+            <!-- Botón ojo esquina superior izquierda -->
+            <button id="peekBtn" class="corner-btn corner-left" title="Transparencia" aria-label="Alternar transparencia del panel" aria-pressed="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                </svg>
+            </button>
+
+            <!-- Botón cerrar esquina superior derecha -->
+            <button id="closeBtn" class="corner-btn corner-right" title="Cerrar (ESC)" aria-label="Cerrar panel de soporte">✕</button>
+
+            <!-- Barra superior -->
+            <header class="topbar">
+                <div class="brand">
+                    <img src="logo.webp" alt="Imperio Roleplay" class="brand-logo-img" />
+                    <span class="brand-title">IMPERIO ROLEPLAY</span>
+                </div>
+
+                <nav id="mainTabs" class="tabs" role="tablist" aria-label="Secciones principales">
+                    <button class="tab-btn active" id="tabSoporteBtn" data-tab="soporte" role="tab" aria-selected="true">SOPORTE</button>
+                    <button class="tab-btn hidden" id="tabHistorialBtn" data-tab="historial" role="tab" aria-selected="false">HISTORIAL</button>
+                    <button class="tab-btn hidden" id="tabEstadisticasBtn" data-tab="estadisticas" role="tab" aria-selected="false">ESTADISTICAS</button>
+                    <button class="tab-btn hidden" id="tabAdminBtn" data-tab="administracion" role="tab" aria-selected="false">ADMINISTRACION</button>
+                    <button class="tab-btn hidden" id="tabSettingsBtn" data-tab="settings" role="tab" aria-selected="false">SETTINGS</button>
+                </nav>
+            </header>
+
+            <!-- Contenido principal -->
+            <main class="content">
+                <!-- ================= TAB SOPORTE ================= -->
+                <section id="tab-soporte" class="view">
+                    <!-- Vista Lista + Crear Reporte (sin modal desplegable) -->
+                    <div id="supportMainView" class="support-main-grid">
+                        <div class="create-report-col">
+                            <h2 class="create-title">CREAR REPORTE</h2>
+
+                            <div class="create-field">
+                                <input type="text" id="quickReportTitle" class="ui-input" maxlength="100" placeholder="Título del reporte" aria-label="Título del reporte" autocomplete="off" />
+                            </div>
+
+                            <!-- Input solo-ID (sin revelar nombre del jugador) -->
+                            <div id="inlineTargetPicker" class="create-field hidden">
+                                <input type="number" id="quickTargetIdInput" class="ui-input" min="1" placeholder="ID del jugador (ej: 12)" aria-label="ID del jugador reportado" autocomplete="off" />
+                            </div>
+
+                            <div class="quick-type-buttons">
+                                <button type="button" class="ui-btn ui-btn-outline type-btn active" data-type="ayuda" data-needs-id="0" data-default-title="Duda o ayuda">Duda o ayuda</button>
+                                <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="ayuda" data-needs-id="0" data-default-title="Bug o bloqueado">Bug o bloqueado</button>
+                                <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="incumplimiento" data-needs-id="1" data-default-title="Antirol de un jugador">Antirol de un jugador</button>
+                                <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="incumplimiento" data-needs-id="1" data-default-title="Cheater / hacks">Cheater / hacks</button>
+                                <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="ayuda" data-needs-id="0" data-default-title="Pérdida de objetos">Pérdida de objetos</button>
+                                <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="ayuda" data-needs-id="0" data-default-title="Vehículo">Vehículo</button>
+                                <button type="button" class="ui-btn ui-btn-outline type-btn full-span" data-type="ayuda" data-needs-id="optional" data-default-title="Otro">Otro</button>
+                            </div>
+
+                            <div class="create-btn-row">
+                                <button type="button" id="btnQuickCreate" class="ui-btn ui-btn-solid">CREAR</button>
+                            </div>
+                        </div>
+
+                        <div class="support-table-col">
+                            <div class="search-bar-wrap">
+                                <input type="text" id="supportSearchInput" class="ui-input search-input" placeholder="Buscar por nombre, ID, título, etiqueta..." aria-label="Buscar reportes activos" autocomplete="off" />
+                            </div>
+
+                            <div class="table-header support-cols">
+                                <span>Título</span>
+                                <span>Author (ID)</span>
+                                <span>Etiqueta</span>
+                                <span>Estado</span>
+                            </div>
+                            <div id="supportTableBody" class="table-body"></div>
+                        </div>
+                    </div>
+
+                    <!-- Vista Detalle de Ticket -->
+                    <div id="supportDetailView" class="support-detail-wrap hidden">
+                        <div class="detail-topbar">
+                            <button id="btnBackToList" class="back-link">&lt;- Atrás</button>
+                        </div>
+
+                        <div class="detail-columns">
+                            <!-- Columna 1: Mini tabla de tickets -->
+                            <div class="mini-tickets-col">
+                                <div class="mini-table-header">
+                                    <span>Id</span>
+                                    <span>Author</span>
+                                    <span>Estado</span>
+                                </div>
+                                <div id="miniTicketsList" class="mini-tickets-list"></div>
+                            </div>
+
+                            <!-- Columna 2: CHAT / LÍNEA + Etiqueta -->
+                            <div class="ticket-center-col">
+                                <div class="center-header-bar">
+                                    <div class="subtabs" role="tablist" aria-label="Vista del ticket">
+                                        <button class="subtab-btn active" data-subtab="chat" role="tab" aria-selected="true">CHAT</button>
+                                        <button class="subtab-btn" data-subtab="linea" role="tab" aria-selected="false">LÍNEA</button>
+                                    </div>
+
+                                    <div id="tagPopoverWrap" class="tag-popover-wrap hidden">
+                                        <button id="btnToggleTagPopover" class="btn-tag-trigger" aria-haspopup="listbox" aria-expanded="false">+ Agregar Etiqueta</button>
+                                        <div id="tagPopoverMenu" class="custom-select-menu tag-menu hidden" role="listbox"></div>
+                                    </div>
+                                </div>
+
+                                <!-- Subtab CHAT -->
+                                <div id="subtab-chat" class="center-body">
+                                    <div id="detailChatMessages" class="chat-messages-box" aria-live="polite"></div>
+                                    <div id="chatImageInputRow" class="chat-image-bar hidden">
+                                        <div class="chat-image-actions-row">
+                                            <button type="button" id="btnTakeScreenshot" class="ui-btn ui-btn-outline btn-sm-h">📷 Captura</button>
+                                            <button type="button" id="btnPickImageFile" class="ui-btn ui-btn-outline btn-sm-h">📁 Imagen</button>
+                                            <input type="file" id="chatImageFileInput" accept="image/*" class="hidden" />
+                                            <input type="text" id="detailChatImageUrl" class="ui-input" maxlength="500" placeholder="O pegá URL (https://...) / Ctrl+V" aria-label="URL de imagen adjunta" autocomplete="off" />
+                                            <button type="button" id="btnClearChatImage" class="ui-btn ui-btn-outline btn-sm-h">Quitar</button>
+                                        </div>
+                                        <div id="chatImagePreviewWrap" class="chat-image-preview-wrap hidden">
+                                            <img id="chatImagePreviewImg" src="" alt="Vista previa" class="chat-image-preview-thumb" />
+                                            <span id="chatImagePreviewLabel" class="chat-image-preview-label">Imagen adjunta lista para enviar</span>
+                                        </div>
+                                    </div>
+                                    <form id="detailChatForm" class="chat-input-bar">
+                                        <input type="text" id="detailChatInput" maxlength="500" placeholder="Nuevo Mensaje (o Ctrl+V para pegar captura)" aria-label="Escribir mensaje en el ticket" autocomplete="off" />
+                                        <button type="button" id="btnToggleChatImage" class="icon-btn" title="Adjuntar captura o imagen" aria-label="Adjuntar captura o imagen">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                <path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>
+                                            </svg>
+                                        </button>
+                                        <button type="submit" class="icon-btn" title="Enviar" aria-label="Enviar mensaje">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                                            </svg>
+                                        </button>
+                                    </form>
+                                </div>
+
+                                <!-- Subtab LÍNEA -->
+                                <div id="subtab-linea" class="center-body hidden">
+                                    <div id="detailTimelineContainer" class="timeline-scroll"></div>
+                                </div>
+                            </div>
+
+                            <!-- Columna 3: Info del ticket (sin icono (i), botones uniformes) -->
+                            <div class="ticket-info-col">
+                                <div class="info-col-top">
+                                    <div class="ticket-title-edit-wrap">
+                                        <div id="detailInfoTitle" class="ticket-type-title">Ticket</div>
+                                        <div id="renameControls" class="rename-controls hidden">
+                                            <input type="text" id="renameTitleInput" class="ui-input rename-input" maxlength="100" autocomplete="off" />
+                                            <button type="button" id="btnSaveRename" class="ui-btn ui-btn-solid btn-rename-save">OK</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="info-section">
+                                        <div class="info-label">AUTHOR</div>
+                                        <button id="sideAuthorBtn" class="info-player-btn">-</button>
+                                    </div>
+
+                                    <div id="sideReportedSection" class="info-section hidden">
+                                        <div class="info-label">REPORTADO</div>
+                                        <button id="sideReportedBtn" class="info-player-btn reported-color">-</button>
+                                    </div>
+
+                                    <div class="info-section">
+                                        <div class="info-label">ADMINS</div>
+                                        <div id="sideAdminsList" class="info-admins-list">-</div>
+                                    </div>
+
+                                    <div class="info-section">
+                                        <div class="info-label">JUGADOR INVITADO</div>
+                                        <div id="sideInvitedList" class="info-invited-list"></div>
+                                    </div>
+                                </div>
+
+                                <div class="info-col-bottom">
+                                    <div class="created-at-label">Creado en</div>
+                                    <div id="sideCreatedTime" class="created-at-time">--:--</div>
+
+                                    <button id="btnAssignTicket" class="ui-btn ui-btn-outline full-w hidden">ATENDER</button>
+                                    <button id="btnToggleInvitePanel" class="ui-btn ui-btn-outline full-w hidden">INVITAR JUGADORES</button>
+                                    <button id="btnCloseTicket" class="ui-btn ui-btn-danger full-w hidden">CERRAR TICKET</button>
+                                </div>
+                            </div>
+
+                            <!-- Columna 4 dinámica: Acciones del jugador O Lista para invitar -->
+                            <div id="fourthColumn" class="fourth-col hidden">
+                                <div id="fourthActionsMode" class="fourth-panel hidden">
+                                    <div class="target-header-name" id="actionTargetName">Jugador</div>
+                                    <div class="target-header-id" id="actionTargetId">ID --</div>
+
+                                    <div class="actions-group-label">ACCIONES DEL JUGADOR</div>
+                                    <div class="actions-stack">
+                                        <button class="ui-btn btn-action-dark" data-action="ir">IR</button>
+                                        <button class="ui-btn btn-action-dark" data-action="traer">TRAER</button>
+                                        <button class="ui-btn btn-action-dark" data-action="congelar">CONGELAR</button>
+                                        <button class="ui-btn btn-action-dark" data-action="curar">CURAR</button>
+                                        <button class="ui-btn btn-action-dark" data-action="revivir">REVIVIR</button>
+                                        <button class="ui-btn btn-action-dark" data-action="spectear">SPECTEAR</button>
+                                        <button class="ui-btn btn-action-dark" data-action="chatVoz">CHAT VOZ</button>
+                                        <button class="ui-btn btn-action-dark" data-action="enviarGC">ENVIAR A GC</button>
+                                        <button class="ui-btn btn-action-dark" data-action="mandarBarridas">MANDAR BARRIDAS</button>
+                                    </div>
+
+                                    <div class="actions-group-label">ACCIONES ADMINISTRATIVAS</div>
+                                    <div class="actions-stack">
+                                        <button class="ui-btn btn-admin-dark" data-action="guardarPos">GUARDAR POS.</button>
+                                        <button class="ui-btn btn-admin-dark" data-action="volverPos">VOLVER POS.</button>
+                                        <button class="ui-btn btn-admin-dark" data-action="tpMarcador">TP MARCADOR</button>
+                                    </div>
+                                </div>
+
+                                <div id="fourthInviteMode" class="fourth-panel hidden">
+                                    <input type="text" id="inviteSearchInput" class="ui-input invite-search" placeholder="Buscar por nombre, ID" autocomplete="off" />
+                                    <div id="invitePlayersList" class="invite-players-list"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================= TAB HISTORIAL ================= -->
+                <section id="tab-historial" class="view hidden">
+                    <div class="historial-toolbar">
+                        <input type="text" id="historialSearchInput" class="ui-input search-input" placeholder="Buscar por nombre, título, etiqueta..." autocomplete="off" />
+                        <div class="segmented-control">
+                            <button id="histModeLista" class="seg-btn active">LISTA</button>
+                            <button id="histModeChat" class="seg-btn">CHAT</button>
+                        </div>
+                    </div>
+
+                    <div class="table-header historial-cols">
+                        <span>Author</span>
+                        <span>Título</span>
+                        <span>Etiqueta</span>
+                        <span>Resuelto por</span>
+                        <span>Fecha</span>
+                    </div>
+
+                    <div id="historialTableBody" class="table-body historial-scroll"></div>
+
+                    <div class="load-more-wrap">
+                        <button id="btnLoadMoreHistorial" class="ui-btn ui-btn-outline hidden">Load more</button>
+                    </div>
+                </section>
+
+                <!-- ================= TAB ESTADISTICAS ================= -->
+                <section id="tab-estadisticas" class="view hidden">
+                    <div class="stats-toolbar">
+                        <div class="segmented-control">
+                            <button type="button" id="statsModeResumen" class="seg-btn active">RESUMEN</button>
+                            <button type="button" id="statsModeRanking" class="seg-btn">RANKING SEMANAL</button>
+                            <button type="button" id="statsModeEstrellas" class="seg-btn">ESTRELLAS</button>
+                        </div>
+                    </div>
+
+                    <div id="statsCardsGrid" class="stats-cards-grid"></div>
+
+                    <div id="statsRankingView" class="stats-subview hidden">
+                        <div id="statsRankingMetrics" class="stats-ranking-metrics"></div>
+                        <div class="stats-ranking-header-row">
+                            <span class="settings-card-title" style="margin:0;border:none;padding:0;">RANKING SEMANAL DEL STAFF</span>
+                            <select id="statsRankingSort" class="ui-input" style="width:180px;height:32px;font-size:12px;">
+                                <option value="cerrados">Por cerrados</option>
+                                <option value="resueltos">Por resueltos</option>
+                                <option value="atendidos">Por atendidos</option>
+                            </select>
+                        </div>
+                        <div class="table-header stats-ranking-cols">
+                            <span>#</span>
+                            <span>Nombre Staff</span>
+                            <span>Atendidos</span>
+                            <span>Resueltos</span>
+                            <span>Cerrados</span>
+                            <span>Inacabados</span>
+                        </div>
+                        <div id="statsRankingBody" class="table-body"></div>
+                    </div>
+
+                    <div id="statsEstrellasView" class="stats-subview hidden">
+                        <div class="stars-hero-card">
+                            <div class="stars-hero-icon">★</div>
+                            <div>
+                                <div class="stars-hero-sub">RECONOCIMIENTO | STAFF</div>
+                                <div class="stars-hero-title">Salón de honor</div>
+                                <div class="stars-hero-desc">Una estrella permanente por cada semana ganada.</div>
+                            </div>
+                        </div>
+                        <div class="stars-summary-grid">
+                            <div class="stat-card">
+                                <div class="stat-item-label">Estrellas otorgadas</div>
+                                <div id="starsTotalCount" class="stat-item-val">0</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-item-label">Staff premiados</div>
+                                <div id="starsStaffCount" class="stat-item-val">0</div>
+                            </div>
+                        </div>
+                        <div id="statsStarsList" class="stars-list-wrap"></div>
+                    </div>
+                </section>
+
+                <!-- ================= TAB ADMINISTRACION (Limpia: Chat Interno + Online) ================= -->
+                <section id="tab-administracion" class="view hidden">
+                    <div class="admin-top-bar">
+                        <div class="mod-control">
+                            <span class="mod-label">Moderación</span>
+                            <div class="segmented-control">
+                                <button id="btnModOn" class="seg-btn">On</button>
+                                <button id="btnModOff" class="seg-btn">Off</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="admin-main-grid">
+                        <div class="admin-chat-box">
+                            <div id="internalStaffChatMessages" class="admin-chat-messages">
+                                <div class="empty-chat-text">Ningún mensaje</div>
+                            </div>
+                            <form id="internalStaffChatForm" class="chat-input-bar">
+                                <input type="text" id="internalStaffChatInput" maxlength="500" placeholder="Nuevo Mensaje" autocomplete="off" />
+                                <button type="submit" class="icon-btn" title="Enviar">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                                        <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                                    </svg>
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="admin-online-box">
+                            <div class="online-title">ONLINE</div>
+                            <div id="onlineStaffList" class="online-staff-list"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================= TAB SETTINGS (Sección aparte, sin defaults nativos) ================= -->
+                <section id="tab-settings" class="view hidden">
+                    <div class="settings-grid">
+                        <!-- Card 1: Preferencias Staff -->
+                        <div class="settings-card">
+                            <h3 class="settings-card-title">MODO STAFF</h3>
+
+                            <div class="setting-row">
+                                <div>
+                                    <div class="setting-name">Staff Mode</div>
+                                    <div class="setting-desc">Alterna entre vista de moderador y vista de jugador normal.</div>
+                                </div>
+                                <button type="button" id="swStaffMode" class="ui-switch" role="switch" aria-checked="true">
+                                    <span class="ui-switch-thumb"></span>
+                                </button>
+                            </div>
+
+                            <div class="setting-row">
+                                <div>
+                                    <div class="setting-name">Opacidad del panel</div>
+                                    <div class="setting-desc">Opacidad fija del fondo de la ventana.</div>
+                                </div>
+                                <div class="slider-wrap">
+                                    <input type="range" id="rngOpacity" class="ui-slider" min="70" max="98" value="98" disabled aria-label="Opacidad del panel" />
+                                    <span id="rngOpacityVal" class="slider-val">98%</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card 2: Informe Programado Webhook -->
+                        <div id="settingsScheduleCard" class="settings-card">
+                            <h3 class="settings-card-title">INFORME WEBHOOK PROGRAMADO</h3>
+
+                            <div class="setting-row">
+                                <div class="setting-name">Envío automático</div>
+                                <button type="button" id="swSchedEnabled" class="ui-switch" role="switch" aria-checked="false">
+                                    <span class="ui-switch-thumb"></span>
+                                </button>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-name">Reiniciar stats al enviar</div>
+                                <button type="button" id="swSchedResetAfter" class="ui-switch" role="switch" aria-checked="false">
+                                    <span class="ui-switch-thumb"></span>
+                                </button>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-name">Día de envío</div>
+                                <div id="schedDaySelect" class="custom-select compact">
+                                    <button type="button" id="schedDayTrigger" class="custom-select-trigger">
+                                        <span id="schedDayLabel">Domingo</span>
+                                        <span class="caret">▾</span>
+                                    </button>
+                                    <div id="schedDayMenu" class="custom-select-menu hidden"></div>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-name">Hora (24h)</div>
+                                <div class="time-sliders">
+                                    <div class="slider-mini">
+                                        <span class="mini-lbl">H: <strong id="schedHourVal">23</strong></span>
+                                        <input type="range" id="rngSchedHour" class="ui-slider" min="0" max="23" value="23" aria-label="Hora de envío" />
+                                    </div>
+                                    <div class="slider-mini">
+                                        <span class="mini-lbl">M: <strong id="schedMinVal">59</strong></span>
+                                        <input type="range" id="rngSchedMin" class="ui-slider" min="0" max="59" value="59" aria-label="Minutos de envío" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="settingsWebhookRow" class="setting-row hidden" style="flex-direction:column;align-items:stretch;gap:6px;">
+                                <div class="setting-name">Webhook de Discord (Solo DG)</div>
+                                <input type="text" id="inpScheduleWebhook" class="ui-input" maxlength="300" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" />
+                            </div>
+
+                            <div class="settings-actions">
+                                <button type="button" id="btnSaveSchedule" class="ui-btn ui-btn-solid">GUARDAR</button>
+                                <button type="button" id="btnSendWebhookNow" class="ui-btn ui-btn-outline">ENVIAR AHORA</button>
+                            </div>
+                        </div>
+
+                        <!-- Card 3: Reiniciar Datos IC (Solo canReset) -->
+                        <div id="settingsResetCard" class="settings-card hidden">
+                            <h3 class="settings-card-title">REINICIO DE DATOS IC</h3>
+
+                            <div class="setting-row">
+                                <div>
+                                    <div class="setting-name">Incluir estadísticas</div>
+                                    <div class="setting-desc">Reinicia también los contadores de staff_stats.</div>
+                                </div>
+                                <button type="button" id="swResetIncludeStats" class="ui-switch" role="switch" aria-checked="false">
+                                    <span class="ui-switch-thumb"></span>
+                                </button>
+                            </div>
+
+                            <div class="settings-actions vertical">
+                                <button type="button" id="btnResetReports" class="ui-btn ui-btn-danger full-w">REINICIAR REPORTES</button>
+                                <button type="button" id="btnResetStaffChat" class="ui-btn ui-btn-outline full-w">REINICIAR CHAT STAFF</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+
+        <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+    </div>
+
+    <!-- Lightbox para ampliar imágenes del chat -->
+    <div id="imageLightbox" class="lightbox hidden" role="dialog" aria-label="Vista previa de imagen">
+        <button id="closeLightboxBtn" class="corner-btn lightbox-close" aria-label="Cerrar imagen">✕</button>
+        <img id="lightboxImg" src="" alt="Imagen adjunta del ticket" />
+    </div>
+
+    <!-- Modal para Mandar Barridas -->
+    <div id="barridasModal" class="modal-backdrop hidden" role="dialog" aria-label="Mandar a barridas">
+        <div class="modal-card">
+            <div class="modal-head">
+                <span>MANDAR BARRIDAS</span>
+                <button type="button" id="closeBarridasModalBtn" class="corner-btn" aria-label="Cerrar">✕</button>
+            </div>
+            <form id="barridasForm" class="modal-body">
+                <div class="field-group">
+                    <label for="barridasTargetId">ID del Jugador</label>
+                    <input type="number" id="barridasTargetId" class="ui-input" min="1" required />
+                </div>
+                <div class="field-group">
+                    <label for="barridasCantidad">Cantidad de barridas</label>
+                    <input type="number" id="barridasCantidad" class="ui-input" min="1" max="500" value="10" required />
+                </div>
+                <div class="field-group">
+                    <label for="barridasMotivo">Motivo</label>
+                    <input type="text" id="barridasMotivo" class="ui-input" maxlength="150" placeholder="Ej: Antirol / VDM" autocomplete="off" required />
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="cancelBarridasBtn" class="ui-btn ui-btn-outline">Cancelar</button>
+                    <button type="submit" class="ui-btn ui-btn-solid">Enviar a Barridas</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Alertas en vivo (visibles con el menú cerrado) -->
+    <div id="alertContainer" class="alert-container" aria-live="polite"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
