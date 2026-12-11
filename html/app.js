@@ -1743,35 +1743,155 @@ function showLiveAlert(payload) {
 // MODO PREVIEW EN NAVEGADOR (solo cuando no está dentro de FiveM CEF)
 // ============================================================================
 
+const previewTags = ['Duda general', 'Bug / Error', 'Cheater', 'Antirol / FailRP', 'RDM / VDM'];
+const previewReports = [
+    { id: 2557, titulo: 'Antirol de un jugador', tipo: 'incumplimiento', autor_identifier: 'char1:player1', autor_name: 'BluntDuck8229', autor_online_id: 809, reportado_identifier: 'char1:player2', reportado_name: 'FuzzyToad4226', reportado_online_id: 827, estado: 'atendiendo', etiqueta: 'Antirol / FailRP', admin_asignado_identifier: 'char1:staff1', admin_asignado_name: '[ADM++] Mati', admin_online_id: 1, fecha_creacion: '2026-12-11 01:36:40' },
+    { id: 2558, titulo: 'Duda o ayuda', tipo: 'ayuda', autor_identifier: 'char1:player3', autor_name: 'Santiago Pijacorta', autor_online_id: 2, estado: 'abierto', etiqueta: null, admin_asignado_identifier: null, admin_asignado_name: null, admin_online_id: null, fecha_creacion: '2026-12-11 03:09:10' }
+];
+const previewMessagesByReport = {
+    2557: [
+        { id: 1, autor_identifier: 'char1:player1', autor_name: 'BluntDuck8229', es_staff: 0, mensaje: 'Hola buenas noches', fecha: '2026-12-11 01:36:55' },
+        { id: 2, autor_identifier: 'char1:player1', autor_name: 'BluntDuck8229', es_staff: 0, mensaje: '¿Podría un admin ayudarme con este reporte?', fecha: '2026-12-11 01:36:58' },
+        { id: 3, autor_identifier: 'char1:staff1', autor_name: '[ADM++] Mati', es_staff: 1, mensaje: '__SYSTEM_ATTEND__:[ADM++] Mati está tomando tu reporte', fecha: '2026-12-11 01:37:02' },
+        { id: 4, autor_identifier: 'char1:staff1', autor_name: '[ADM++] Mati', es_staff: 1, mensaje: 'Buenas, ya lo reviso.', fecha: '2026-12-11 01:37:10' },
+        { id: 5, autor_identifier: 'char1:staff1', autor_name: '[ADM++] Mati', es_staff: 1, mensaje: 'Te traigo un segundo.', fecha: '2026-12-11 01:37:15' }
+    ],
+    2558: [
+        { id: 6, autor_identifier: 'char1:player3', autor_name: 'Santiago Pijacorta', es_staff: 0, mensaje: 'Buenas, necesito ayuda con mi vehículo.', fecha: '2026-12-11 03:09:20' }
+    ]
+};
+const previewLogsByReport = {
+    2557: [
+        { tipo_evento: 'crear', descripcion: 'Reporte creado (incumplimiento): Antirol de un jugador', autor_name: 'BluntDuck8229', fecha: '2026-12-11 01:36:40' },
+        { tipo_evento: 'asignar', descripcion: 'Asignado a [ADM++] Mati.', autor_name: '[ADM++] Mati', fecha: '2026-12-11 01:37:02' },
+        { tipo_evento: 'mensaje', descripcion: '[ADM++] Mati trajo a BluntDuck8229 (ID 809).', autor_name: '[ADM++] Mati', fecha: '2026-12-11 01:37:16' },
+        { tipo_evento: 'mensaje', descripcion: '[ADM++] Mati curó a BluntDuck8229 (ID 809).', autor_name: '[ADM++] Mati', fecha: '2026-12-11 01:37:22' }
+    ],
+    2558: [
+        { tipo_evento: 'crear', descripcion: 'Reporte creado (ayuda): Duda o ayuda', autor_name: 'Santiago Pijacorta', fecha: '2026-12-11 03:09:10' }
+    ]
+};
+let previewNextId = 2559;
+
 function mockPreviewResponse(endpoint, body) {
-    const sampleReports = [
-        { id: 2557, titulo: 'Incumplimiento de reglas', tipo: 'incumplimiento', autor_identifier: 'char1:1', autor_name: 'BluntDuck8229', autor_online_id: 809, reportado_identifier: 'char1:2', reportado_name: 'FuzzyToad4226', reportado_online_id: 827, estado: 'atendiendo', etiqueta: 'Antirol / FailRP', admin_asignado_name: 'Matias Rivera', fecha_creacion: '2026-12-11 01:36:40' },
-        { id: 2558, titulo: 'Solicitud de ayuda', tipo: 'ayuda', autor_identifier: 'char1:3', autor_name: 'Matias Rivera', autor_online_id: 1, estado: 'abierto', etiqueta: null, admin_asignado_name: null, fecha_creacion: '2026-12-11 03:09:10' }
-    ];
-    if (endpoint === 'getReports') return { ok: true, data: sampleReports };
+    if (endpoint === 'getReports') {
+        const isStaffActive = Boolean(state.player?.isStaff && state.player?.staffMode);
+        const list = isStaffActive ? previewReports : previewReports.filter((r) => r.autor_identifier === state.player?.identifier);
+        return { ok: true, data: list };
+    }
     if (endpoint === 'getReportDetail') {
-        const rep = sampleReports.find((r) => Number(r.id) === Number(body?.reportId)) || sampleReports[0];
+        const rid = Number(body?.reportId) || 2557;
+        const rep = previewReports.find((r) => Number(r.id) === rid) || previewReports[0];
         return {
             ok: true,
             data: {
                 report: rep,
                 invitados: [{ identifier: 'char1:9', name: 'N4mE.', source: 622 }],
-                messages: [
-                    { id: 1, autor_name: rep.autor_name, es_staff: 0, mensaje: 'Hola buenas noches, ¿podría un admin ayudarme?', fecha: '2026-12-11 01:36:55' },
-                    { id: 2, autor_name: 'Matias Rivera', es_staff: 1, mensaje: '__SYSTEM_ATTEND__:[ADM++] Matias Rivera está tomando tu reporte', fecha: '2026-12-11 01:37:02' },
-                    { id: 3, autor_name: 'Matias Rivera', es_staff: 1, mensaje: 'Ya voy hacia tu posición.', fecha: '2026-12-11 01:37:15' }
-                ],
-                logs: [
-                    { tipo_evento: 'crear', descripcion: `${rep.autor_name} creó el reporte #${rep.id}`, autor_name: rep.autor_name, fecha: '2026-12-11 01:36:40' },
-                    { tipo_evento: 'asignar', descripcion: 'Asignado a Matias Rivera.', autor_name: 'Matias Rivera', fecha: '2026-12-11 01:37:02' }
-                ]
+                messages: previewMessagesByReport[rep.id] || [],
+                logs: previewLogsByReport[rep.id] || []
             }
         };
     }
+    if (endpoint === 'createReport') {
+        const rid = previewNextId++;
+        const newRep = {
+            id: rid,
+            titulo: body?.titulo || 'Nuevo reporte',
+            tipo: body?.tipo === 'incumplimiento' ? 'incumplimiento' : 'ayuda',
+            autor_identifier: state.player?.identifier || 'char1:staff1',
+            autor_name: state.player?.name || 'Mati',
+            autor_online_id: 1,
+            reportado_name: body?.targetId ? `Jugador ID ${body.targetId}` : null,
+            reportado_online_id: body?.targetId || null,
+            estado: 'abierto',
+            etiqueta: null,
+            admin_asignado_name: null,
+            admin_online_id: null,
+            fecha_creacion: '2026-12-11 20:35:00'
+        };
+        previewReports.unshift(newRep);
+        previewMessagesByReport[rid] = [];
+        previewLogsByReport[rid] = [{ tipo_evento: 'crear', descripcion: `Reporte creado (${newRep.tipo}): ${newRep.titulo}`, autor_name: newRep.autor_name, fecha: newRep.fecha_creacion }];
+        return { ok: true, data: newRep };
+    }
+    if (endpoint === 'sendMessage') {
+        const rid = Number(body?.reportId);
+        const msgObj = {
+            id: Date.now(),
+            report_id: rid,
+            autor_identifier: state.player?.identifier || 'char1:staff1',
+            autor_name: state.player?.fivemName || state.player?.name || '[ADM++] Mati',
+            es_staff: state.player?.isStaff ? 1 : 0,
+            mensaje: body?.mensaje || '',
+            imagen_url: body?.imagenUrl || null,
+            fecha: '2026-12-11 20:36:00'
+        };
+        previewMessagesByReport[rid] = previewMessagesByReport[rid] || [];
+        previewMessagesByReport[rid].push(msgObj);
+        const logObj = { report_id: rid, tipo_evento: 'mensaje', descripcion: `${msgObj.autor_name} envió un mensaje.`, autor_name: msgObj.autor_name, fecha: msgObj.fecha };
+        previewLogsByReport[rid] = previewLogsByReport[rid] || [];
+        previewLogsByReport[rid].push(logObj);
+        setTimeout(() => {
+            window.postMessage({ action: 'newMessage', payload: msgObj }, '*');
+            window.postMessage({ action: 'newLog', payload: logObj }, '*');
+        }, 30);
+        return { ok: true, data: msgObj };
+    }
+    if (endpoint === 'createTag') {
+        const tag = String(body?.etiqueta || '').trim();
+        if (tag.length >= 2 && !previewTags.some((t) => t.toLowerCase() === tag.toLowerCase())) {
+            previewTags.push(tag);
+        }
+        return { ok: true, data: [...previewTags] };
+    }
+    if (endpoint === 'deleteTag') {
+        const tag = String(body?.etiqueta || '').trim();
+        const idx = previewTags.indexOf(tag);
+        if (idx !== -1) previewTags.splice(idx, 1);
+        return { ok: true, data: [...previewTags] };
+    }
+    if (endpoint === 'playerAction') {
+        const act = body?.action;
+        const rid = Number(body?.reportId);
+        const targetId = Number(body?.targetId || 809);
+        const actor = state.player?.fivemName || '[ADM++] Mati';
+        const skipLog = new Set(['ir', 'guardarPos', 'volverPos', 'tpMarcador']);
+        if (rid && !skipLog.has(act)) {
+            const desc = act === 'mandarBarridas'
+                ? `${actor} mandó a ID ${targetId} a ${body?.cantidad || 10} barridas. Motivo: ${body?.motivo || '-'}`
+                : `${actor} ejecutó "${act}" sobre ID ${targetId}.`;
+            const logObj = { report_id: rid, tipo_evento: 'mensaje', descripcion: desc, autor_name: actor, fecha: '2026-12-11 20:36:10' };
+            previewLogsByReport[rid] = previewLogsByReport[rid] || [];
+            previewLogsByReport[rid].push(logObj);
+            setTimeout(() => window.postMessage({ action: 'newLog', payload: logObj }, '*'), 30);
+        }
+        return { ok: true, data: `Acción "${act}" ejecutada (Preview).` };
+    }
     if (endpoint === 'getOnlinePlayers') return { ok: true, data: [{ id: 809, name: 'BluntDuck8229', distance: 12 }, { id: 827, name: 'FuzzyToad4226', distance: 25 }, { id: 622, name: 'N4mE.', distance: 40 }] };
-    if (endpoint === 'getHistorial') return { ok: true, data: { items: [{ id: 2550, titulo: 'Solicitud de ayuda', autor_name: 'ceniza.', etiqueta: 'Duda general', admin_asignado_name: '[ADM++] Matias', fecha_cierre: '2026-12-11 01:11:00' }], hasMore: false } };
-    if (endpoint === 'getStats') return { ok: true, data: { global: { name: 'Todos los administradores', reportes_resueltos: 2465, reportes_inacabados: 93, reportes_cerrados: 93, tiempo_mas_corto_segundos: 10, tiempo_promedio_segundos: 106, tiempo_mas_largo_segundos: 983 }, admins: [{ name: '[ADM++] Matias', reportes_resueltos: 299, reportes_inacabados: 4, reportes_cerrados: 10, tiempo_mas_corto_segundos: 1, tiempo_promedio_segundos: 82, tiempo_mas_largo_segundos: 714 }] } };
+    if (endpoint === 'getHistorial') return { ok: true, data: { items: [{ id: 2550, titulo: 'Solicitud de ayuda', autor_name: 'ceniza.', etiqueta: 'Duda general', admin_asignado_name: '[ADM++] Mati', fecha_cierre: '2026-12-11 01:11:00' }], hasMore: false } };
+    if (endpoint === 'getStats') {
+        return {
+            ok: true,
+            data: {
+                global: { name: 'Todos los administradores', reportes_resueltos: 266, reportes_inacabados: 5, reportes_cerrados: 27, tiempo_mas_corto_segundos: 7, tiempo_promedio_segundos: 156, tiempo_mas_largo_segundos: 885 },
+                admins: [
+                    { name: '[ADM++] Mati', reportes_resueltos: 49, reportes_inacabados: 1, reportes_cerrados: 5, tiempo_mas_corto_segundos: 7, tiempo_promedio_segundos: 82, tiempo_mas_largo_segundos: 420 },
+                    { name: '[ADM] N4mE.', reportes_resueltos: 29, reportes_inacabados: 0, reportes_cerrados: 3, tiempo_mas_corto_segundos: 15, tiempo_promedio_segundos: 120, tiempo_mas_largo_segundos: 610 },
+                    { name: '[MOD] Chumi', reportes_resueltos: 18, reportes_inacabados: 1, reportes_cerrados: 2, tiempo_mas_corto_segundos: 25, tiempo_promedio_segundos: 195, tiempo_mas_largo_segundos: 885 }
+                ],
+                stars: {
+                    totalStars: 3,
+                    staffAwarded: 2,
+                    list: [
+                        { identifier: 'char1:staff1', name: '[ADM++] Mati', stars: 2, dates: ['07/12/2026 (54)', '30/11/2026 (48)'] },
+                        { identifier: 'char1:staff2', name: '[ADM] N4mE.', stars: 1, dates: ['23/11/2026 (39)'] }
+                    ]
+                }
+            }
+        };
+    }
     if (endpoint === 'toggleModeracion') return { ok: true, data: { staffMode: !state.player?.staffMode } };
+    if (endpoint === 'saveScheduleConfig') return { ok: true, data: body };
     return { ok: true, data: 'Preview OK' };
 }
 
@@ -1781,15 +1901,15 @@ if (typeof window.invokeNative === 'undefined') {
         window.postMessage({
             action: 'openUI',
             payload: {
-                player: { source: 1, identifier: 'char1:1', name: 'Matias Rivera', group: 'superadmin', isStaff: true, isHighStaff: true, canReset: true, staffMode: true, rankLabel: 'ADM++', rankColor: '#ef4444' },
-                config: { etiquetas: ['Duda general', 'Bug / Error', 'Cheater', 'Antirol / FailRP', 'RDM / VDM'] },
+                player: { source: 1, identifier: 'char1:staff1', name: 'Mati', fivemName: '[ADM++] Mati', group: 'superadmin', isStaff: true, isHighStaff: true, canReset: true, staffMode: true, rankLabel: 'ADM++', rankColor: '#ef4444' },
+                config: { etiquetas: [...previewTags] },
                 onlineStaff: [
-                    { source: 1, label: 'ADM++', color: '#ef4444', name: 'Matias Rivera' },
-                    { source: 12, label: 'ADM', color: '#f59e0b', name: 'N4mE.' },
-                    { source: 25, label: 'MOD', color: '#3b82f6', name: 'Chumi' }
+                    { source: 1, label: 'ADM++', color: '#ef4444', name: '[ADM++] Mati', staffMode: true },
+                    { source: 12, label: 'ADM', color: '#f59e0b', name: '[ADM] N4mE.', staffMode: true },
+                    { source: 25, label: 'MOD', color: '#3b82f6', name: '[MOD] Chumi', staffMode: true }
                 ],
-                scheduleConfig: { habilitado: true, dia: 'domingo', hora: '23:59', reiniciarDespues: false },
-                staffChatHistory: [{ autor_name: 'Matias Rivera', rankLabel: 'ADM++', rankColor: '#ef4444', mensaje: 'Chat interno de prueba.', fecha: '03:35:00' }]
+                scheduleConfig: { habilitado: true, dia: 'domingo', hora: '23:59', reiniciarDespues: false, webhook: 'https://discord.com/api/webhooks/preview-example' },
+                staffChatHistory: [{ autor_name: '[ADM++] Mati', rankLabel: 'ADM++', rankColor: '#ef4444', mensaje: 'Chat interno de prueba.', fecha: '20:30:00' }]
             }
         }, '*');
     });
