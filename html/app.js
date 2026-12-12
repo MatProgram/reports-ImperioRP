@@ -97,9 +97,6 @@ function getLogHeaderTitle(tipoEvento, descripcion) {
 }
 
 async function nuiFetch(endpoint, body = {}) {
-    if (typeof window.invokeNative === 'undefined') {
-        return mockPreviewResponse(endpoint, body);
-    }
     try {
         const res = await fetch(`https://${resourceName}/${endpoint}`, {
             method: 'POST',
@@ -248,6 +245,9 @@ function renderTagPopoverMenu() {
                 document.getElementById('btnToggleTagPopover').setAttribute('aria-expanded', 'false');
                 if (!state.selectedReportId) return;
                 const res = await nuiFetch('addTag', { reportId: state.selectedReportId, etiqueta: tag });
+                if (res.ok) {
+                    document.getElementById('btnToggleTagPopover').textContent = tag;
+                }
                 showToast(res.data || 'Etiqueta actualizada', res.ok ? 'success' : 'error');
             }, 'option');
             tagMenu.appendChild(item);
@@ -308,11 +308,25 @@ function setupUIForPlayer() {
 
     document.getElementById('tabHistorialBtn').classList.toggle('hidden', !showStaffTabs);
     document.getElementById('tabEstadisticasBtn').classList.toggle('hidden', !showStaffTabs);
-    document.getElementById('tabAdminBtn').classList.toggle('hidden', !(isHighStaff && staffMode));
-    document.getElementById('tabSettingsBtn').classList.toggle('hidden', !isStaff);
-    document.getElementById('settingsScheduleCard').classList.toggle('hidden', !isHighStaff);
-    document.getElementById('settingsResetCard').classList.toggle('hidden', !Boolean(state.player && state.player.canReset));
+    document.getElementById('tabAdminBtn').classList.toggle('hidden', !isHighStaff);
+    document.getElementById('tabSettingsBtn').classList.toggle('hidden', !showStaffTabs);
+    const adminChatMsgs = document.getElementById('internalStaffChatMessages');
+    const adminChatForm = document.getElementById('internalStaffChatForm');
+    const adminChatLocked = document.getElementById('adminChatLockedState');
+    const adminOnlineList = document.getElementById('onlineStaffList');
+    const adminOnlineLocked = document.getElementById('adminOnlineLockedState');
+    if (adminChatMsgs) adminChatMsgs.classList.toggle('hidden', !showStaffTabs);
+    if (adminChatForm) adminChatForm.classList.toggle('hidden', !showStaffTabs);
+    if (adminChatLocked) adminChatLocked.classList.toggle('hidden', showStaffTabs);
+    if (adminOnlineList) adminOnlineList.classList.toggle('hidden', !showStaffTabs);
+    if (adminOnlineLocked) adminOnlineLocked.classList.toggle('hidden', showStaffTabs);
+    const canReset = Boolean(state.player && state.player.canReset);
+    document.getElementById('settingsScheduleCard').classList.toggle('hidden', !canReset);
+    document.getElementById('settingsResetCard').classList.toggle('hidden', !canReset);
     document.getElementById('supportMainView').classList.toggle('player-centered', !showStaffTabs);
+    document.querySelectorAll('.type-btn').forEach((b) => b.classList.remove('active'));
+    state.selectedCreateType = 'ayuda';
+    state.selectedNeedsId = '0';
 
     // Poblar custom dropdown de etiquetas
     renderTagPopoverMenu();
@@ -453,7 +467,13 @@ function renderSupportTable() {
     body.innerHTML = '';
 
     if (!state.reports.length) {
-        body.innerHTML = '<div class="table-row support-cols"><span class="cell-ellipsis" style="grid-column:1/-1;color:#9ca3af;">No hay reportes activos.</span></div>';
+        body.innerHTML = `
+            <div class="empty-state-box">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+                <div class="empty-state-title">No hay reportes activos</div>
+                <div class="empty-state-desc">Cuando ingresen nuevos tickets o cambies la búsqueda aparecerán acá.</div>
+            </div>
+        `;
         return;
     }
 
@@ -526,6 +546,7 @@ function renderDetailView() {
     const isClosed = r.estado === 'cerrado' || r.estado === 'resuelto';
 
     document.getElementById('tagPopoverWrap').classList.toggle('hidden', !isStaff);
+    document.getElementById('btnToggleTagPopover').textContent = r.etiqueta ? r.etiqueta : '+ Agregar Etiqueta';
     document.getElementById('btnToggleInvitePanel').classList.toggle('hidden', !isStaff);
     document.getElementById('btnAssignTicket').classList.toggle('hidden', !isStaff || r.estado !== 'abierto');
     // Cualquier staff O el propio autor puede cerrar el ticket
@@ -640,6 +661,47 @@ function isValidChatImage(val) {
     return false;
 }
 
+function parseReplyMessage(rawText) {
+    const str = String(rawText || '');
+    if (!str.startsWith('__REPLY__:')) {
+        return { replyAuthor: null, replyQuote: null, body: str };
+    }
+    const sepIdx = str.indexOf('__MSG__');
+    if (sepIdx === -1) {
+        return { replyAuthor: null, replyQuote: null, body: str };
+    }
+    const meta = str.slice(10, sepIdx);
+    const body = str.slice(sepIdx + 7);
+    const pipeIdx = meta.indexOf('|');
+    if (pipeIdx === -1) {
+        return { replyAuthor: null, replyQuote: null, body: str };
+    }
+    try {
+        return {
+            replyAuthor: decodeURIComponent(meta.slice(0, pipeIdx)),
+            replyQuote: decodeURIComponent(meta.slice(pipeIdx + 1)),
+            body
+        };
+    } catch {
+        return { replyAuthor: null, replyQuote: null, body: str };
+    }
+}
+
+function setReplyTarget(author, quoteText) {
+    const cleanAuthor = String(author || 'Usuario').trim();
+    const cleanQuote = String(quoteText || 'Imagen adjunta').replace(/\s+/g, ' ').trim().slice(0, 70);
+    state.replyTarget = { author: cleanAuthor, text: cleanQuote };
+    document.getElementById('chatReplyPreviewAuthor').textContent = cleanAuthor;
+    document.getElementById('chatReplyPreviewText').textContent = cleanQuote;
+    document.getElementById('chatReplyPreview').classList.remove('hidden');
+}
+
+function clearReplyTarget() {
+    state.replyTarget = null;
+    const prev = document.getElementById('chatReplyPreview');
+    if (prev) prev.classList.add('hidden');
+}
+
 function appendChatBubble(box, m, scroll = true) {
     const empty = box.querySelector('.empty-chat-text');
     if (empty) empty.remove();
@@ -660,6 +722,7 @@ function appendChatBubble(box, m, scroll = true) {
         ? m.autor_identifier === myId
         : Number(m.es_staff) === (state.player?.isStaff ? 1 : 0);
 
+    const canHide = Boolean(state.player?.isStaff && state.player?.staffMode);
     const senderKey = String(m.autor_identifier || m.autor_name || (isMine ? 'me' : 'other'));
     const isGroupStart = box.dataset.lastSenderKey !== senderKey;
     box.dataset.lastSenderKey = senderKey;
@@ -668,21 +731,27 @@ function appendChatBubble(box, m, scroll = true) {
     const block = document.createElement('div');
     block.className = `msg-block ${isMine ? 'msg-mine' : 'msg-other'} ${isGroupStart ? 'msg-group-start' : ''}`;
 
-    const senderHeaderHtml = (!isMine && isGroupStart)
-        ? `<div class="msg-sender-name">${escapeHtml(m.autor_name)}</div>`
+    const parsed = parseReplyMessage(rawText);
+    const replyHtml = parsed.replyAuthor
+        ? `<div class="msg-reply-quote"><div class="msg-reply-quote-author">${escapeHtml(parsed.replyAuthor)}</div><div class="msg-reply-quote-text">${escapeHtml(parsed.replyQuote || '')}</div></div>`
+        : '';
+    const textHtml = parsed.body ? `<div class="msg-bubble-body">${escapeHtml(parsed.body)}</div>` : '';
+    const imgHtml = rawImg ? `<img src="${escapeHtml(rawImg)}" alt="Imagen adjunta" class="chat-img-thumb" loading="lazy" />` : '';
+    const hideBtnHtml = canHide
+        ? `<button type="button" class="msg-icon-btn" data-hide="1" title="Ocultar mensaje" aria-label="Ocultar mensaje"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button>`
         : '';
 
-    const textHtml = rawText ? `<span class="msg-bubble-body">${escapeHtml(rawText)}</span>` : '';
-    const imgHtml = rawImg ? `<img src="${escapeHtml(rawImg)}" alt="Imagen adjunta" class="chat-img-thumb" loading="lazy" />` : '';
-
     block.innerHTML = `
-        ${senderHeaderHtml}
-        <div class="msg-hover-actions">
-            <span class="msg-top-action" data-reply="${escapeHtml(m.autor_name)}">RESPONDER</span>
-            <span class="msg-top-action" data-hide="1">ESCONDER</span>
-        </div>
         <div class="msg-bubble-dark">
-            ${textHtml}${imgHtml}<span class="msg-time">${escapeHtml(formatShortTime(m.fecha))}</span>
+            <div class="msg-header-row">
+                <span class="msg-header-author">${escapeHtml(m.autor_name || 'Usuario')}</span>
+                <span class="msg-time">${escapeHtml(formatShortTime(m.fecha))}</span>
+            </div>
+            ${replyHtml}${textHtml}${imgHtml}
+        </div>
+        <div class="msg-footer-actions">
+            <button type="button" class="msg-icon-btn" data-reply="1" title="Responder" aria-label="Responder"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg></button>
+            ${hideBtnHtml}
         </div>
     `;
 
@@ -692,31 +761,33 @@ function appendChatBubble(box, m, scroll = true) {
     }
 
     block.querySelector('[data-reply]').addEventListener('click', () => {
-        const input = document.getElementById('detailChatInput');
-        input.value = `@${m.autor_name} `;
-        input.focus();
+        setReplyTarget(m.autor_name || 'Usuario', parsed.body || (rawImg ? 'Imagen adjunta' : ''));
+        document.getElementById('detailChatInput').focus();
     });
 
-    block.querySelector('[data-hide]').addEventListener('click', () => {
-        const bubble = block.querySelector('.msg-bubble-dark');
-        bubble.classList.toggle('hidden');
-        let placeholder = block.querySelector('.msg-hidden-placeholder');
-        if (bubble.classList.contains('hidden')) {
-            if (!placeholder) {
-                placeholder = document.createElement('div');
-                placeholder.className = 'msg-hidden-placeholder';
-                placeholder.textContent = 'Mensaje oculto (clic para mostrar)';
-                placeholder.style.cursor = 'pointer';
-                placeholder.addEventListener('click', () => {
-                    bubble.classList.remove('hidden');
-                    placeholder.remove();
-                });
-                block.appendChild(placeholder);
+    const hideBtn = block.querySelector('[data-hide]');
+    if (hideBtn) {
+        hideBtn.addEventListener('click', () => {
+            const bubble = block.querySelector('.msg-bubble-dark');
+            bubble.classList.toggle('hidden');
+            let placeholder = block.querySelector('.msg-hidden-placeholder');
+            if (bubble.classList.contains('hidden')) {
+                if (!placeholder) {
+                    placeholder = document.createElement('div');
+                    placeholder.className = 'msg-hidden-placeholder';
+                    placeholder.textContent = 'Mensaje oculto (clic para mostrar)';
+                    placeholder.style.cursor = 'pointer';
+                    placeholder.addEventListener('click', () => {
+                        bubble.classList.remove('hidden');
+                        placeholder.remove();
+                    });
+                    block.insertBefore(placeholder, block.querySelector('.msg-footer-actions'));
+                }
+            } else if (placeholder) {
+                placeholder.remove();
             }
-        } else if (placeholder) {
-            placeholder.remove();
-        }
-    });
+        });
+    }
 
     box.appendChild(block);
     if (scroll) box.scrollTop = box.scrollHeight;
@@ -1031,6 +1102,10 @@ function updateModToggleUI() {
     document.getElementById('btnModOn').classList.toggle('active-on', active);
     document.getElementById('btnModOff').classList.toggle('active-off', !active);
     setSwitchState('swStaffMode', active);
+    const modStatus = document.getElementById('adminModStatusText');
+    if (modStatus) {
+        modStatus.textContent = active ? 'Moderación activa' : 'Moderación inactiva';
+    }
 }
 
 function applyScheduleConfigToUI(cfg) {
@@ -1058,19 +1133,23 @@ function applyScheduleConfigToUI(cfg) {
             document.getElementById('inpScheduleWebhook').value = cfg.webhook || '';
         }
     }
+    validateScheduleWebhookInput();
 }
 
 function renderOnlineStaff() {
     const list = document.getElementById('onlineStaffList');
+    const countEl = document.getElementById('onlineStaffCount');
     if (!list) return;
     list.innerHTML = '';
+    if (countEl) countEl.textContent = String(state.onlineStaff.length || 0);
     if (!state.onlineStaff.length) {
         list.innerHTML = '<div class="empty-chat-text">Sin staff online</div>';
         return;
     }
     state.onlineStaff.forEach((s) => {
         const el = document.createElement('div');
-        el.innerHTML = `<span style="color:${escapeHtml(s.color || '#ffffff')}">[${escapeHtml(s.label)}]</span> ${escapeHtml(s.name)} <span style="color:#9aa1b2;font-size:11px;">(ID ${Number(s.source)})</span>`;
+        el.className = 'online-staff-item';
+        el.innerHTML = `<span class="online-dot"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(s.name || 'Staff')}</span><span style="color:#9aa1b2;font-size:11px;">(ID ${Number(s.source)})</span>`;
         list.appendChild(el);
     });
 }
@@ -1080,7 +1159,13 @@ function renderInternalStaffChatHistory(messages) {
     if (!box) return;
     box.innerHTML = '';
     if (!messages || !messages.length) {
-        box.innerHTML = '<div class="empty-chat-text">Ningún mensaje</div>';
+        box.innerHTML = `
+            <div class="empty-state-box">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <div class="empty-state-title">Sin mensajes en el chat interno</div>
+                <div class="empty-state-desc">Escribí un mensaje abajo para comunicarte con el equipo de staff.</div>
+            </div>
+        `;
         return;
     }
     messages.forEach((m) => appendInternalStaffMessage(m));
@@ -1088,18 +1173,14 @@ function renderInternalStaffChatHistory(messages) {
 
 function appendInternalStaffMessage(m) {
     const box = document.getElementById('internalStaffChatMessages');
-    const empty = box.querySelector('.empty-chat-text');
+    const empty = box.querySelector('.empty-state-box') || box.querySelector('.empty-chat-text');
     if (empty) empty.remove();
+
+    const displayAuthor = String(m.autor_name || 'Staff');
 
     const item = document.createElement('div');
     item.className = 'msg-bubble-dark';
-    item.innerHTML = `
-        <div style="font-size:11px;font-weight:700;color:${escapeHtml(m.rankColor || '#38bdf8')};margin-bottom:2px;">
-            [${escapeHtml(m.rankLabel || 'STAFF')}] ${escapeHtml(m.autor_name)}
-        </div>
-        <div>${escapeHtml(m.mensaje)}</div>
-        <div class="msg-time">${escapeHtml(m.fecha || '')}</div>
-    `;
+    item.innerHTML = `<div class="msg-header-row"><span class="msg-header-author">${escapeHtml(displayAuthor)}</span><span class="msg-time">${escapeHtml(m.fecha || '')}</span></div><div class="msg-bubble-body">${escapeHtml(m.mensaje)}</div>`;
     box.appendChild(item);
     box.scrollTop = box.scrollHeight;
 }
@@ -1158,9 +1239,40 @@ document.querySelectorAll('.type-btn').forEach((btn) => {
     btn.addEventListener('click', () => selectCreateType(btn));
 });
 
+let pendingQuickScreenshotUrl = null;
+
+function setQuickCreateImage(dataUrl) {
+    pendingQuickScreenshotUrl = dataUrl || null;
+    const wrap = document.getElementById('quickImagePreviewWrap');
+    const img = document.getElementById('quickImagePreviewImg');
+    if (!wrap || !img) return;
+    if (pendingQuickScreenshotUrl) {
+        img.src = pendingQuickScreenshotUrl;
+        wrap.classList.remove('hidden');
+    } else {
+        img.src = '';
+        wrap.classList.add('hidden');
+    }
+}
+
+document.getElementById('btnQuickScreenshot').addEventListener('click', async () => {
+    const res = await nuiFetch('takeScreenshot', {});
+    if (res.ok && res.data) {
+        setQuickCreateImage(res.data);
+        showToast('Captura adjunta lista para enviar con el reporte.', 'success');
+    } else {
+        showToast(res.data || 'No se pudo capturar pantalla.', 'warning');
+    }
+});
+
+document.getElementById('btnQuickRemoveImage').addEventListener('click', () => {
+    setQuickCreateImage(null);
+});
+
 document.getElementById('btnQuickCreate').addEventListener('click', (e) => withButtonLoading(e.currentTarget, async () => {
     const input = document.getElementById('quickReportTitle');
     const idInput = document.getElementById('quickTargetIdInput');
+    const detailsInput = document.getElementById('quickReportDetails');
     const titulo = input.value.trim();
     if (titulo.length < 3) {
         showToast('Escribe un título de al menos 3 caracteres.', 'error');
@@ -1174,10 +1286,13 @@ document.getElementById('btnQuickCreate').addEventListener('click', (e) => withB
         return;
     }
 
+    const mensaje = detailsInput ? detailsInput.value.trim() : '';
     const hasTargetId = rawTargetId >= 1;
     const res = await nuiFetch('createReport', {
         tipo: (state.selectedCreateType === 'incumplimiento' || hasTargetId) ? 'incumplimiento' : 'ayuda',
         titulo,
+        mensaje: mensaje || null,
+        imagenUrl: pendingQuickScreenshotUrl || null,
         targetId: hasTargetId ? rawTargetId : null
     });
 
@@ -1188,6 +1303,8 @@ document.getElementById('btnQuickCreate').addEventListener('click', (e) => withB
 
     input.value = '';
     idInput.value = '';
+    if (detailsInput) detailsInput.value = '';
+    setQuickCreateImage(null);
     showToast(`Reporte #${res.data.id} creado.`, 'success');
     await loadReports();
     openReportDetail(res.data.id);
@@ -1376,18 +1493,28 @@ document.getElementById('detailChatInput').addEventListener('paste', async (e) =
 
 document.getElementById('btnClearChatImage').addEventListener('click', clearAttachedChatImage);
 
+document.getElementById('btnCancelReply').addEventListener('click', clearReplyTarget);
+
 document.getElementById('detailChatForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!state.selectedReportId) return;
     const input = document.getElementById('detailChatInput');
     const imgInput = document.getElementById('detailChatImageUrl');
-    const mensaje = input.value.trim();
+    const rawMensaje = input.value.trim();
     const imagenUrl = pendingAttachedImageDataUrl || imgInput.value.trim();
-    if (!mensaje && !imagenUrl) return;
+    if (!rawMensaje && !imagenUrl) return;
 
     if (imagenUrl && !isValidChatImage(imagenUrl)) {
         showToast('La imagen debe ser una URL http(s):// válida o un archivo/captura adjunta.', 'error');
         return;
+    }
+
+    let mensaje = rawMensaje;
+    if (state.replyTarget && rawMensaje) {
+        const prefix = `__REPLY__:${encodeURIComponent(state.replyTarget.author)}|${encodeURIComponent(state.replyTarget.text)}__MSG__`;
+        if ((prefix.length + rawMensaje.length) <= 500) {
+            mensaje = prefix + rawMensaje;
+        }
     }
 
     const res = await nuiFetch('sendMessage', {
@@ -1400,6 +1527,7 @@ document.getElementById('detailChatForm').addEventListener('submit', async (e) =
         return;
     }
     input.value = '';
+    clearReplyTarget();
     clearAttachedChatImage();
 });
 
@@ -1536,13 +1664,29 @@ async function handleToggleModeration(desiredState) {
     if (res.ok) {
         state.player.staffMode = res.data.staffMode;
         const isStaff = Boolean(state.player.isStaff);
-        const isHighStaff = Boolean(state.player.isHighStaff);
         const showStaffTabs = isStaff && state.player.staffMode;
         updateModToggleUI();
         document.getElementById('tabHistorialBtn').classList.toggle('hidden', !showStaffTabs);
         document.getElementById('tabEstadisticasBtn').classList.toggle('hidden', !showStaffTabs);
-        document.getElementById('tabAdminBtn').classList.toggle('hidden', !(isHighStaff && state.player.staffMode));
+        document.getElementById('tabAdminBtn').classList.toggle('hidden', !Boolean(state.player.isHighStaff));
+        document.getElementById('tabSettingsBtn').classList.toggle('hidden', !showStaffTabs);
+        const adminChatMsgs = document.getElementById('internalStaffChatMessages');
+        const adminChatForm = document.getElementById('internalStaffChatForm');
+        const adminChatLocked = document.getElementById('adminChatLockedState');
+        const adminOnlineList = document.getElementById('onlineStaffList');
+        const adminOnlineLocked = document.getElementById('adminOnlineLockedState');
+        if (adminChatMsgs) adminChatMsgs.classList.toggle('hidden', !showStaffTabs);
+        if (adminChatForm) adminChatForm.classList.toggle('hidden', !showStaffTabs);
+        if (adminChatLocked) adminChatLocked.classList.toggle('hidden', showStaffTabs);
+        if (adminOnlineList) adminOnlineList.classList.toggle('hidden', !showStaffTabs);
+        if (adminOnlineLocked) adminOnlineLocked.classList.toggle('hidden', showStaffTabs);
         document.getElementById('supportMainView').classList.toggle('player-centered', !showStaffTabs);
+    document.querySelectorAll('.type-btn').forEach((b) => b.classList.remove('active'));
+    state.selectedCreateType = 'ayuda';
+    state.selectedNeedsId = '0';
+        if (!showStaffTabs && state.activeTab === 'settings') {
+            switchTab('administracion');
+        }
         updateSupportTabBadge();
         loadReports();
         showToast(state.player.staffMode ? 'Staff Mode activado (ON).' : 'Staff Mode desactivado (OFF).', 'inform');
@@ -1583,7 +1727,35 @@ document.getElementById('rngSchedMin').addEventListener('input', (e) => {
     document.getElementById('schedMinVal').textContent = String(e.target.value).padStart(2, '0');
 });
 
+function isValidDiscordWebhookUrl(url) {
+    if (!url) return true;
+    return /^https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+$/i.test(url);
+}
+
+function validateScheduleWebhookInput() {
+    const inp = document.getElementById('inpScheduleWebhook');
+    const saveBtn = document.getElementById('btnSaveSchedule');
+    if (!inp || !saveBtn) return true;
+    const canReset = Boolean(state.player && state.player.canReset);
+    if (!canReset) {
+        inp.classList.remove('input-invalid');
+        saveBtn.disabled = false;
+        return true;
+    }
+    const val = inp.value.trim();
+    const ok = isValidDiscordWebhookUrl(val);
+    inp.classList.toggle('input-invalid', !ok);
+    saveBtn.disabled = !ok;
+    return ok;
+}
+
+document.getElementById('inpScheduleWebhook').addEventListener('input', validateScheduleWebhookInput);
+
 document.getElementById('btnSaveSchedule').addEventListener('click', async () => {
+    if (!validateScheduleWebhookInput()) {
+        showToast('Ingresá una URL válida de discord.com/api/webhooks/...', 'error');
+        return;
+    }
     const hh = String(document.getElementById('rngSchedHour').value).padStart(2, '0');
     const mm = String(document.getElementById('rngSchedMin').value).padStart(2, '0');
     const payload = {
@@ -1737,180 +1909,4 @@ function showLiveAlert(payload) {
     `;
     container.appendChild(el);
     setTimeout(() => el.remove(), 5000);
-}
-
-// ============================================================================
-// MODO PREVIEW EN NAVEGADOR (solo cuando no está dentro de FiveM CEF)
-// ============================================================================
-
-const previewTags = ['Duda general', 'Bug / Error', 'Cheater', 'Antirol / FailRP', 'RDM / VDM'];
-const previewReports = [
-    { id: 2557, titulo: 'Antirol de un jugador', tipo: 'incumplimiento', autor_identifier: 'char1:player1', autor_name: 'BluntDuck8229', autor_online_id: 809, reportado_identifier: 'char1:player2', reportado_name: 'FuzzyToad4226', reportado_online_id: 827, estado: 'atendiendo', etiqueta: 'Antirol / FailRP', admin_asignado_identifier: 'char1:staff1', admin_asignado_name: '[ADM++] Mati', admin_online_id: 1, fecha_creacion: '2026-12-11 01:36:40' },
-    { id: 2558, titulo: 'Duda o ayuda', tipo: 'ayuda', autor_identifier: 'char1:player3', autor_name: 'Santiago Pijacorta', autor_online_id: 2, estado: 'abierto', etiqueta: null, admin_asignado_identifier: null, admin_asignado_name: null, admin_online_id: null, fecha_creacion: '2026-12-11 03:09:10' }
-];
-const previewMessagesByReport = {
-    2557: [
-        { id: 1, autor_identifier: 'char1:player1', autor_name: 'BluntDuck8229', es_staff: 0, mensaje: 'Hola buenas noches', fecha: '2026-12-11 01:36:55' },
-        { id: 2, autor_identifier: 'char1:player1', autor_name: 'BluntDuck8229', es_staff: 0, mensaje: '¿Podría un admin ayudarme con este reporte?', fecha: '2026-12-11 01:36:58' },
-        { id: 3, autor_identifier: 'char1:staff1', autor_name: '[ADM++] Mati', es_staff: 1, mensaje: '__SYSTEM_ATTEND__:[ADM++] Mati está tomando tu reporte', fecha: '2026-12-11 01:37:02' },
-        { id: 4, autor_identifier: 'char1:staff1', autor_name: '[ADM++] Mati', es_staff: 1, mensaje: 'Buenas, ya lo reviso.', fecha: '2026-12-11 01:37:10' },
-        { id: 5, autor_identifier: 'char1:staff1', autor_name: '[ADM++] Mati', es_staff: 1, mensaje: 'Te traigo un segundo.', fecha: '2026-12-11 01:37:15' }
-    ],
-    2558: [
-        { id: 6, autor_identifier: 'char1:player3', autor_name: 'Santiago Pijacorta', es_staff: 0, mensaje: 'Buenas, necesito ayuda con mi vehículo.', fecha: '2026-12-11 03:09:20' }
-    ]
-};
-const previewLogsByReport = {
-    2557: [
-        { tipo_evento: 'crear', descripcion: 'Reporte creado (incumplimiento): Antirol de un jugador', autor_name: 'BluntDuck8229', fecha: '2026-12-11 01:36:40' },
-        { tipo_evento: 'asignar', descripcion: 'Asignado a [ADM++] Mati.', autor_name: '[ADM++] Mati', fecha: '2026-12-11 01:37:02' },
-        { tipo_evento: 'mensaje', descripcion: '[ADM++] Mati trajo a BluntDuck8229 (ID 809).', autor_name: '[ADM++] Mati', fecha: '2026-12-11 01:37:16' },
-        { tipo_evento: 'mensaje', descripcion: '[ADM++] Mati curó a BluntDuck8229 (ID 809).', autor_name: '[ADM++] Mati', fecha: '2026-12-11 01:37:22' }
-    ],
-    2558: [
-        { tipo_evento: 'crear', descripcion: 'Reporte creado (ayuda): Duda o ayuda', autor_name: 'Santiago Pijacorta', fecha: '2026-12-11 03:09:10' }
-    ]
-};
-let previewNextId = 2559;
-
-function mockPreviewResponse(endpoint, body) {
-    if (endpoint === 'getReports') {
-        const isStaffActive = Boolean(state.player?.isStaff && state.player?.staffMode);
-        const list = isStaffActive ? previewReports : previewReports.filter((r) => r.autor_identifier === state.player?.identifier);
-        return { ok: true, data: list };
-    }
-    if (endpoint === 'getReportDetail') {
-        const rid = Number(body?.reportId) || 2557;
-        const rep = previewReports.find((r) => Number(r.id) === rid) || previewReports[0];
-        return {
-            ok: true,
-            data: {
-                report: rep,
-                invitados: [{ identifier: 'char1:9', name: 'N4mE.', source: 622 }],
-                messages: previewMessagesByReport[rep.id] || [],
-                logs: previewLogsByReport[rep.id] || []
-            }
-        };
-    }
-    if (endpoint === 'createReport') {
-        const rid = previewNextId++;
-        const newRep = {
-            id: rid,
-            titulo: body?.titulo || 'Nuevo reporte',
-            tipo: body?.tipo === 'incumplimiento' ? 'incumplimiento' : 'ayuda',
-            autor_identifier: state.player?.identifier || 'char1:staff1',
-            autor_name: state.player?.name || 'Mati',
-            autor_online_id: 1,
-            reportado_name: body?.targetId ? `Jugador ID ${body.targetId}` : null,
-            reportado_online_id: body?.targetId || null,
-            estado: 'abierto',
-            etiqueta: null,
-            admin_asignado_name: null,
-            admin_online_id: null,
-            fecha_creacion: '2026-12-11 20:35:00'
-        };
-        previewReports.unshift(newRep);
-        previewMessagesByReport[rid] = [];
-        previewLogsByReport[rid] = [{ tipo_evento: 'crear', descripcion: `Reporte creado (${newRep.tipo}): ${newRep.titulo}`, autor_name: newRep.autor_name, fecha: newRep.fecha_creacion }];
-        return { ok: true, data: newRep };
-    }
-    if (endpoint === 'sendMessage') {
-        const rid = Number(body?.reportId);
-        const msgObj = {
-            id: Date.now(),
-            report_id: rid,
-            autor_identifier: state.player?.identifier || 'char1:staff1',
-            autor_name: state.player?.fivemName || state.player?.name || '[ADM++] Mati',
-            es_staff: state.player?.isStaff ? 1 : 0,
-            mensaje: body?.mensaje || '',
-            imagen_url: body?.imagenUrl || null,
-            fecha: '2026-12-11 20:36:00'
-        };
-        previewMessagesByReport[rid] = previewMessagesByReport[rid] || [];
-        previewMessagesByReport[rid].push(msgObj);
-        const logObj = { report_id: rid, tipo_evento: 'mensaje', descripcion: `${msgObj.autor_name} envió un mensaje.`, autor_name: msgObj.autor_name, fecha: msgObj.fecha };
-        previewLogsByReport[rid] = previewLogsByReport[rid] || [];
-        previewLogsByReport[rid].push(logObj);
-        setTimeout(() => {
-            window.postMessage({ action: 'newMessage', payload: msgObj }, '*');
-            window.postMessage({ action: 'newLog', payload: logObj }, '*');
-        }, 30);
-        return { ok: true, data: msgObj };
-    }
-    if (endpoint === 'createTag') {
-        const tag = String(body?.etiqueta || '').trim();
-        if (tag.length >= 2 && !previewTags.some((t) => t.toLowerCase() === tag.toLowerCase())) {
-            previewTags.push(tag);
-        }
-        return { ok: true, data: [...previewTags] };
-    }
-    if (endpoint === 'deleteTag') {
-        const tag = String(body?.etiqueta || '').trim();
-        const idx = previewTags.indexOf(tag);
-        if (idx !== -1) previewTags.splice(idx, 1);
-        return { ok: true, data: [...previewTags] };
-    }
-    if (endpoint === 'playerAction') {
-        const act = body?.action;
-        const rid = Number(body?.reportId);
-        const targetId = Number(body?.targetId || 809);
-        const actor = state.player?.fivemName || '[ADM++] Mati';
-        const skipLog = new Set(['ir', 'guardarPos', 'volverPos', 'tpMarcador']);
-        if (rid && !skipLog.has(act)) {
-            const desc = act === 'mandarBarridas'
-                ? `${actor} mandó a ID ${targetId} a ${body?.cantidad || 10} barridas. Motivo: ${body?.motivo || '-'}`
-                : `${actor} ejecutó "${act}" sobre ID ${targetId}.`;
-            const logObj = { report_id: rid, tipo_evento: 'mensaje', descripcion: desc, autor_name: actor, fecha: '2026-12-11 20:36:10' };
-            previewLogsByReport[rid] = previewLogsByReport[rid] || [];
-            previewLogsByReport[rid].push(logObj);
-            setTimeout(() => window.postMessage({ action: 'newLog', payload: logObj }, '*'), 30);
-        }
-        return { ok: true, data: `Acción "${act}" ejecutada (Preview).` };
-    }
-    if (endpoint === 'getOnlinePlayers') return { ok: true, data: [{ id: 809, name: 'BluntDuck8229', distance: 12 }, { id: 827, name: 'FuzzyToad4226', distance: 25 }, { id: 622, name: 'N4mE.', distance: 40 }] };
-    if (endpoint === 'getHistorial') return { ok: true, data: { items: [{ id: 2550, titulo: 'Solicitud de ayuda', autor_name: 'ceniza.', etiqueta: 'Duda general', admin_asignado_name: '[ADM++] Mati', fecha_cierre: '2026-12-11 01:11:00' }], hasMore: false } };
-    if (endpoint === 'getStats') {
-        return {
-            ok: true,
-            data: {
-                global: { name: 'Todos los administradores', reportes_resueltos: 266, reportes_inacabados: 5, reportes_cerrados: 27, tiempo_mas_corto_segundos: 7, tiempo_promedio_segundos: 156, tiempo_mas_largo_segundos: 885 },
-                admins: [
-                    { name: '[ADM++] Mati', reportes_resueltos: 49, reportes_inacabados: 1, reportes_cerrados: 5, tiempo_mas_corto_segundos: 7, tiempo_promedio_segundos: 82, tiempo_mas_largo_segundos: 420 },
-                    { name: '[ADM] N4mE.', reportes_resueltos: 29, reportes_inacabados: 0, reportes_cerrados: 3, tiempo_mas_corto_segundos: 15, tiempo_promedio_segundos: 120, tiempo_mas_largo_segundos: 610 },
-                    { name: '[MOD] Chumi', reportes_resueltos: 18, reportes_inacabados: 1, reportes_cerrados: 2, tiempo_mas_corto_segundos: 25, tiempo_promedio_segundos: 195, tiempo_mas_largo_segundos: 885 }
-                ],
-                stars: {
-                    totalStars: 3,
-                    staffAwarded: 2,
-                    list: [
-                        { identifier: 'char1:staff1', name: '[ADM++] Mati', stars: 2, dates: ['07/12/2026 (54)', '30/11/2026 (48)'] },
-                        { identifier: 'char1:staff2', name: '[ADM] N4mE.', stars: 1, dates: ['23/11/2026 (39)'] }
-                    ]
-                }
-            }
-        };
-    }
-    if (endpoint === 'toggleModeracion') return { ok: true, data: { staffMode: !state.player?.staffMode } };
-    if (endpoint === 'saveScheduleConfig') return { ok: true, data: body };
-    return { ok: true, data: 'Preview OK' };
-}
-
-if (typeof window.invokeNative === 'undefined') {
-    window.addEventListener('DOMContentLoaded', () => {
-        document.body.style.background = 'linear-gradient(135deg, #2d3748 0%, #1a202c 100%)';
-        window.postMessage({
-            action: 'openUI',
-            payload: {
-                player: { source: 1, identifier: 'char1:staff1', name: 'Mati', fivemName: '[ADM++] Mati', group: 'superadmin', isStaff: true, isHighStaff: true, canReset: true, staffMode: true, rankLabel: 'ADM++', rankColor: '#ef4444' },
-                config: { etiquetas: [...previewTags] },
-                onlineStaff: [
-                    { source: 1, label: 'ADM++', color: '#ef4444', name: '[ADM++] Mati', staffMode: true },
-                    { source: 12, label: 'ADM', color: '#f59e0b', name: '[ADM] N4mE.', staffMode: true },
-                    { source: 25, label: 'MOD', color: '#3b82f6', name: '[MOD] Chumi', staffMode: true }
-                ],
-                scheduleConfig: { habilitado: true, dia: 'domingo', hora: '23:59', reiniciarDespues: false, webhook: 'https://discord.com/api/webhooks/preview-example' },
-                staffChatHistory: [{ autor_name: '[ADM++] Mati', rankLabel: 'ADM++', rankColor: '#ef4444', mensaje: 'Chat interno de prueba.', fecha: '20:30:00' }]
-            }
-        }, '*');
-    });
 }

@@ -70,14 +70,14 @@ lib.callback.register('reports-system:getInitData', function(src)
     end
 
     local scheduleCfg = nil
-    if player.isHighStaff then
+    if player.canReset then
         local rawSched = ReportsSystem.GetScheduleConfig()
         scheduleCfg = {
             habilitado = rawSched.habilitado,
             dia = rawSched.dia,
             hora = rawSched.hora,
             reiniciarDespues = rawSched.reiniciarDespues,
-            webhook = player.canReset and (rawSched.webhook or '') or nil
+            webhook = rawSched.webhook or ''
         }
     end
 
@@ -249,7 +249,7 @@ lib.callback.register('reports-system:saveScheduleConfig', function(src, data)
 end)
 
 lib.callback.register('reports-system:sendReportWebhookNow', function(src)
-    if not ReportsSystem.IsHighStaff(src) then
+    if not ReportsSystem.CanResetData(src) then
         return { ok = false, data = Config.Textos.sinPermisos }
     end
     return awaitResult(ReportsSystem.SendStatsWebhook)

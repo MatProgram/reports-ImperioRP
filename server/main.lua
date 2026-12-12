@@ -458,6 +458,31 @@ end
 -- CRUD BASE DE REPORTES
 -- ============================================================================
 
+local function validateAndCleanImageUrl(imagenUrl)
+    if type(imagenUrl) ~= 'string' or imagenUrl == '' then
+        return nil, nil
+    end
+    local trimmedImg = imagenUrl:match('^%s*(.-)%s*$')
+    if trimmedImg:match('^https?://%S+$') then
+        local host = trimmedImg:match('^https?://([^/:?#]+)')
+        host = host and host:lower() or ''
+        local allowed = false
+        for _, allowedHost in ipairs((Config.Limites and Config.Limites.allowedImageHosts) or {}) do
+            if host == allowedHost:lower() then
+                allowed = true
+                break
+            end
+        end
+        if not allowed then
+            return nil, 'Dominio de imagen no permitido. Usá captura, archivo local, Imgur o Discord.'
+        end
+        return trimmedImg:sub(1, 500), nil
+    elseif trimmedImg:match('^data:image/[%w%+%-]+;base64,[A-Za-z0-9+/=]+$') and #trimmedImg <= 450000 then
+        return trimmedImg, nil
+    end
+    return nil, 'Formato de imagen inválido.'
+end
+
 --- Crea un nuevo reporte validando moderación global, longitudes y rate limit.
 ---@param src number
 ---@param data table { titulo, mensaje?, tipo?, targetId?, coords? }
@@ -482,6 +507,11 @@ function ReportsSystem.CreateReport(src, data, cb)
     local mensajeInicial = ReportsSystem.SanitizeText(data.mensaje or '', Config.Limites.maxLongitudMensaje)
     if data.mensaje ~= nil and data.mensaje ~= '' and #mensajeInicial == 0 then
         return cb(false, string.format(Config.Textos.mensajeInvalido, Config.Limites.maxLongitudMensaje))
+    end
+
+    local cleanImgInicial, imgErr = validateAndCleanImageUrl(data.imagenUrl)
+    if imgErr then
+        return cb(false, imgErr)
     end
 
     local tipo = data.tipo == 'incumplimiento' and 'incumplimiento' or 'ayuda'
@@ -637,15 +667,16 @@ function ReportsSystem.CreateReport(src, data, cb)
                         cb(true, newReport)
                     end
 
-                    if #mensajeInicial > 0 then
+                    if #mensajeInicial > 0 or cleanImgInicial ~= nil then
                         MySQL.Async.insert(
-                            'INSERT INTO reports_messages (report_id, autor_identifier, autor_name, es_staff, mensaje, fecha) VALUES (@report_id, @autor_identifier, @autor_name, @es_staff, @mensaje, NOW())',
+                            'INSERT INTO reports_messages (report_id, autor_identifier, autor_name, es_staff, mensaje, imagen_url, fecha) VALUES (@report_id, @autor_identifier, @autor_name, @es_staff, @mensaje, @imagen_url, NOW())',
                             {
                                 ['@report_id'] = reportId,
                                 ['@autor_identifier'] = player.identifier,
                                 ['@autor_name'] = player.name,
                                 ['@es_staff'] = player.isStaff and 1 or 0,
-                                ['@mensaje'] = mensajeInicial
+                                ['@mensaje'] = mensajeInicial,
+                                ['@imagen_url'] = cleanImgInicial
                             },
                             function()
                                 finalizeCreation()
@@ -844,28 +875,9 @@ function ReportsSystem.AddMessage(src, reportId, mensaje, imagenUrl, cb)
         return cb(false, 'Espera un momento antes de enviar otro mensaje.')
     end
 
-    local cleanImg = nil
-    if type(imagenUrl) == 'string' and imagenUrl ~= '' then
-        local trimmedImg = imagenUrl:match('^%s*(.-)%s*$')
-        if trimmedImg:match('^https?://%S+$') then
-            local host = trimmedImg:match('^https?://([^/:?#]+)')
-            host = host and host:lower() or ''
-            local allowed = false
-            for _, allowedHost in ipairs((Config.Limites and Config.Limites.allowedImageHosts) or {}) do
-                if host == allowedHost:lower() then
-                    allowed = true
-                    break
-                end
-            end
-            if not allowed then
-                return cb(false, 'Dominio de imagen no permitido. Usá captura, archivo local, Imgur o Discord.')
-            end
-            cleanImg = trimmedImg:sub(1, 500)
-        elseif trimmedImg:match('^data:image/[%w%+%-]+;base64,[A-Za-z0-9+/=]+$') and #trimmedImg <= 450000 then
-            cleanImg = trimmedImg
-        else
-            return cb(false, 'Formato de imagen inválido.')
-        end
+    local cleanImg, imgErr = validateAndCleanImageUrl(imagenUrl)
+    if imgErr then
+        return cb(false, imgErr)
     end
 
     local cleanMsg = ReportsSystem.SanitizeText(mensaje, Config.Limites.maxLongitudMensaje)
@@ -1005,8 +1017,7 @@ function ReportsSystem.AssignReport(src, reportId, cb)
                     )
 
                     -- Insertar mensaje divisor en el chat: "X staff está tomando tu reporte"
-                    local hasPrefix = staff.fivemName:match('^%[.-%]') ~= nil
-                    local staffDisplay = (staff.rankLabel and not hasPrefix) and string.format('[%s] %s', staff.rankLabel, staff.fivemName) or staff.fivemName
+                    local staffDisplay = staff.fivemName
                     local dividerText = string.format('__SYSTEM_ATTEND__:%s está tomando tu reporte', staffDisplay)
                     MySQL.Async.insert(
                         'INSERT INTO reports_messages (report_id, autor_identifier, autor_name, es_staff, mensaje, fecha) VALUES (@report_id, @autor_identifier, @autor_name, 1, @mensaje, NOW())',
@@ -1348,12 +1359,25 @@ function ReportsSystem.CloseReport(src, reportId, resolved, cb)
                         actorDisplay
                     )
 
-                    -- Hook para server/stats.lua (solo si hubo un staff asignado o lo cerró un staff)
-                    if ReportsSystem.RecordStaffCloseStat and (actor.isStaff or report.admin_asignado_identifier) then
-                        local statAdminId = report.admin_asignado_identifier or actor.identifier
-                        local statAdminName = report.admin_asignado_name or actorDisplay
+                    -- Hook para server/stats.lua:
+                    -- Resueltos: el staff atendió y cerró el ticket
+                    -- Cerrados: el staff cerró un ticket atendido por otro
+                    -- Inacabados: al staff asignado se lo cerró otra persona
+                    if ReportsSystem.RecordStaffCloseStat then
                         local duracion = tonumber(report.duracion_segundos) or 0
-                        ReportsSystem.RecordStaffCloseStat(statAdminId, statAdminName, nuevoEstado, duracion)
+                        local assignedId = report.admin_asignado_identifier
+                        local assignedName = report.admin_asignado_name
+
+                        if actor.isStaff then
+                            if not assignedId or assignedId == actor.identifier then
+                                ReportsSystem.RecordStaffCloseStat(actor.identifier, actor.fivemName, 'resuelto', duracion)
+                            else
+                                ReportsSystem.RecordStaffCloseStat(actor.identifier, actor.fivemName, 'cerrado', duracion)
+                                ReportsSystem.RecordStaffCloseStat(assignedId, assignedName or 'Staff', 'inacabado', 0)
+                            end
+                        elseif assignedId then
+                            ReportsSystem.RecordStaffCloseStat(assignedId, assignedName or 'Staff', 'inacabado', 0)
+                        end
                     end
 
                     local authorSrc = ReportsSystem.GetPlayerSourceByIdentifier(report.autor_identifier)

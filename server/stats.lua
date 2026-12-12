@@ -49,14 +49,16 @@ end
 --- Registra o actualiza las estadísticas de un admin al cerrar/resolver un ticket.
 ---@param identifier string
 ---@param name string
----@param estado 'resuelto'|'cerrado'
+---@param statType 'resuelto'|'cerrado'|'inacabado'
 ---@param duracionSegundos number
-function ReportsSystem.RecordStaffCloseStat(identifier, name, estado, duracionSegundos)
+function ReportsSystem.RecordStaffCloseStat(identifier, name, statType, duracionSegundos)
     if not identifier or identifier == '' then return end
 
     local duracion = math.max(0, math.floor(tonumber(duracionSegundos) or 0))
-    local incResuelto = estado == 'resuelto' and 1 or 0
-    local incCerrado = estado == 'cerrado' and 1 or 0
+    local incResuelto = statType == 'resuelto' and 1 or 0
+    local incCerrado = statType == 'cerrado' and 1 or 0
+    local incInacabado = statType == 'inacabado' and 1 or 0
+    local addDuracion = (statType == 'inacabado') and 0 or duracion
     local adminName = ReportsSystem.SanitizeText(name or 'Staff', 100)
 
     MySQL.Async.execute(
@@ -75,23 +77,26 @@ function ReportsSystem.RecordStaffCloseStat(identifier, name, estado, duracionSe
                 @name,
                 @inc_resuelto,
                 @inc_cerrado,
-                0,
-                @duracion,
-                @duracion,
-                @duracion
+                @inc_inacabado,
+                @add_duracion,
+                @min_duracion,
+                @max_duracion
             )
             ON DUPLICATE KEY UPDATE
                 name = @name,
                 reportes_resueltos = reportes_resueltos + @inc_resuelto,
                 reportes_cerrados = reportes_cerrados + @inc_cerrado,
-                tiempo_total_resolucion_segundos = tiempo_total_resolucion_segundos + @duracion,
+                reportes_inacabados = reportes_inacabados + @inc_inacabado,
+                tiempo_total_resolucion_segundos = tiempo_total_resolucion_segundos + @add_duracion,
                 tiempo_mas_corto_segundos = CASE
-                    WHEN tiempo_mas_corto_segundos IS NULL THEN @duracion
-                    ELSE LEAST(tiempo_mas_corto_segundos, @duracion)
+                    WHEN @min_duracion IS NULL THEN tiempo_mas_corto_segundos
+                    WHEN tiempo_mas_corto_segundos IS NULL THEN @min_duracion
+                    ELSE LEAST(tiempo_mas_corto_segundos, @min_duracion)
                 END,
                 tiempo_mas_largo_segundos = CASE
-                    WHEN tiempo_mas_largo_segundos IS NULL THEN @duracion
-                    ELSE GREATEST(tiempo_mas_largo_segundos, @duracion)
+                    WHEN @max_duracion IS NULL THEN tiempo_mas_largo_segundos
+                    WHEN tiempo_mas_largo_segundos IS NULL THEN @max_duracion
+                    ELSE GREATEST(tiempo_mas_largo_segundos, @max_duracion)
                 END
         ]],
         {
@@ -99,7 +104,10 @@ function ReportsSystem.RecordStaffCloseStat(identifier, name, estado, duracionSe
             ['@name'] = adminName,
             ['@inc_resuelto'] = incResuelto,
             ['@inc_cerrado'] = incCerrado,
-            ['@duracion'] = duracion
+            ['@inc_inacabado'] = incInacabado,
+            ['@add_duracion'] = addDuracion,
+            ['@min_duracion'] = (statType == 'inacabado') and nil or duracion,
+            ['@max_duracion'] = (statType == 'inacabado') and nil or duracion
         }
     )
 end
@@ -191,8 +199,7 @@ local function computeStatsData(cb)
 
                     for _, row in ipairs(statRows or {}) do
                         seenIdentifiers[row.identifier] = true
-                        local liveInacabados = inacabadosMap[row.identifier] and inacabadosMap[row.identifier].count or 0
-                        row.reportes_inacabados = liveInacabados
+                        row.reportes_inacabados = tonumber(row.reportes_inacabados) or 0
                         pushAdmin(row)
                     end
 
@@ -408,7 +415,7 @@ function ReportsSystem.GetScheduleConfig()
 end
 
 function ReportsSystem.SaveScheduleConfig(src, data, cb)
-    if not ReportsSystem.IsHighStaff(src) then
+    if not ReportsSystem.CanResetData(src) then
         return cb(false, Config.Textos.sinPermisos)
     end
 

@@ -49,29 +49,102 @@
                     <!-- Vista Lista + Crear Reporte (sin modal desplegable) -->
                     <div id="supportMainView" class="support-main-grid">
                         <div class="create-report-col">
-                            <h2 class="create-title">CREAR REPORTE</h2>
-
-                            <div class="create-field">
-                                <input type="text" id="quickReportTitle" class="ui-input" maxlength="100" placeholder="Título del reporte" aria-label="Título del reporte" autocomplete="off" />
+                            <div class="create-hero-head">
+                                <h2 class="create-title">CREAR REPORTE</h2>
+                                <div class="create-hero-sub player-only-block">SOPORTE · TICKET DE REPORTES</div>
                             </div>
 
-                            <!-- Input solo-ID (sin revelar nombre del jugador) -->
-                            <div id="inlineTargetPicker" class="create-field hidden">
-                                <input type="number" id="quickTargetIdInput" class="ui-input" min="1" placeholder="ID del jugador (ej: 12)" aria-label="ID del jugador reportado" autocomplete="off" />
-                            </div>
+                            <div class="create-two-col">
+                                <div class="create-form-panel">
+                                    <div class="create-field">
+                                        <label for="quickReportTitle" class="create-field-lbl player-only-block">¿QUÉ SUCEDIÓ? / MOTIVO</label>
+                                        <input type="text" id="quickReportTitle" class="ui-input" maxlength="100" placeholder="Título del reporte" aria-label="Título del reporte" autocomplete="off" />
+                                    </div>
 
-                            <div class="quick-type-buttons">
-                                <button type="button" class="ui-btn ui-btn-outline type-btn active" data-type="ayuda" data-needs-id="0" data-default-title="Duda o ayuda">Duda o ayuda</button>
-                                <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="ayuda" data-needs-id="0" data-default-title="Bug o bloqueado">Bug o bloqueado</button>
-                                <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="incumplimiento" data-needs-id="1" data-default-title="Antirol de un jugador">Antirol de un jugador</button>
-                                <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="incumplimiento" data-needs-id="1" data-default-title="Cheater / hacks">Cheater / hacks</button>
-                                <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="ayuda" data-needs-id="0" data-default-title="Pérdida de objetos">Pérdida de objetos</button>
-                                <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="ayuda" data-needs-id="0" data-default-title="Vehículo">Vehículo</button>
-                                <button type="button" class="ui-btn ui-btn-outline type-btn full-span" data-type="ayuda" data-needs-id="optional" data-default-title="Otro">Otro</button>
-                            </div>
+                                    <!-- Input solo-ID (sin revelar nombre del jugador) -->
+                                    <div id="inlineTargetPicker" class="create-field hidden">
+                                        <label for="quickTargetIdInput" class="create-field-lbl player-only-block">ID DEL JUGADOR</label>
+                                        <input type="number" id="quickTargetIdInput" class="ui-input" min="1" placeholder="ID del jugador (ej: 12)" aria-label="ID del jugador reportado" autocomplete="off" />
+                                    </div>
 
-                            <div class="create-btn-row">
-                                <button type="button" id="btnQuickCreate" class="ui-btn ui-btn-solid">CREAR</button>
+                                    <div class="create-field player-only-block">
+                                        <label for="quickReportDetails" class="create-field-lbl">EXPLICA LOS DETALLES:</label>
+                                        <textarea id="quickReportDetails" class="ui-input ui-textarea" maxlength="500" placeholder="Explica los detalles aquí... (Describe lo sucedido, hora, etc.)"></textarea>
+                                    </div>
+
+                                    <div id="quickImagePreviewWrap" class="quick-img-preview hidden">
+                                        <img id="quickImagePreviewImg" src="" alt="Captura adjunta" class="chat-image-preview-thumb" />
+                                        <span class="chat-image-preview-label">Captura lista para enviar</span>
+                                        <button type="button" id="btnQuickRemoveImage" class="ui-btn ui-btn-outline btn-sm-h">Quitar</button>
+                                    </div>
+
+                                    <div class="create-btn-row">
+                                        <button type="button" id="btnQuickCreate" class="ui-btn ui-btn-solid">CREAR REPORTE</button>
+                                        <button type="button" id="btnQuickScreenshot" class="ui-btn ui-btn-outline player-only-block">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                                            <span>CAPTURAR PANTALLA</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="create-categories-panel">
+                                    <div class="create-panel-head player-only-block">
+                                        <div class="create-panel-title">REPORTES RÁPIDOS</div>
+                                        <div class="create-panel-sub">Selecciona una categoría rápida para enviar:</div>
+                                    </div>
+
+                                    <div class="quick-type-buttons">
+                                        <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="ayuda" data-needs-id="0" data-default-title="Duda o ayuda">
+                                            <svg class="type-btn-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                                            <span class="type-btn-text">
+                                                <span>DUDA O AYUDA</span>
+                                                <span class="type-btn-desc player-only-block">Consultas generales sobre normas, trabajos o sistema.</span>
+                                            </span>
+                                        </button>
+                                        <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="ayuda" data-needs-id="0" data-default-title="Bug o bloqueado">
+                                            <svg class="type-btn-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                                            <span class="type-btn-text">
+                                                <span>BUG O BLOQUEADO</span>
+                                                <span class="type-btn-desc player-only-block">Errores, fallos del servidor o personaje atascado.</span>
+                                            </span>
+                                        </button>
+                                        <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="incumplimiento" data-needs-id="1" data-default-title="Antirol de un jugador">
+                                            <svg class="type-btn-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                            <span class="type-btn-text">
+                                                <span>ANTIROL DE UN JUGADOR</span>
+                                                <span class="type-btn-desc player-only-block">Incumplimiento de las normas de rol por otro jugador.</span>
+                                            </span>
+                                        </button>
+                                        <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="incumplimiento" data-needs-id="1" data-default-title="Cheater / hacks">
+                                            <svg class="type-btn-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                                            <span class="type-btn-text">
+                                                <span>CHEATER / HACKS</span>
+                                                <span class="type-btn-desc player-only-block">Sospecha de trampas o programas externos.</span>
+                                            </span>
+                                        </button>
+                                        <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="ayuda" data-needs-id="0" data-default-title="Pérdida de objetos">
+                                            <svg class="type-btn-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                                            <span class="type-btn-text">
+                                                <span>PÉRDIDA DE OBJETOS</span>
+                                                <span class="type-btn-desc player-only-block">Dinero, inventario o bienes perdidos por fallo.</span>
+                                            </span>
+                                        </button>
+                                        <button type="button" class="ui-btn ui-btn-outline type-btn" data-type="ayuda" data-needs-id="0" data-default-title="Vehículo">
+                                            <svg class="type-btn-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="1" y="3" width="15" height="13" rx="2"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                                            <span class="type-btn-text">
+                                                <span>VEHÍCULO</span>
+                                                <span class="type-btn-desc player-only-block">Problemas con vehículos, garajes o desapariciones.</span>
+                                            </span>
+                                        </button>
+                                        <button type="button" class="ui-btn ui-btn-outline type-btn full-span" data-type="ayuda" data-needs-id="optional" data-default-title="Otro">
+                                            <svg class="type-btn-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="8" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="16" cy="12" r="1"/></svg>
+                                            <span class="type-btn-text">
+                                                <span>OTRO</span>
+                                                <span class="type-btn-desc player-only-block">Cualquier otra situación que requiera asistencia.</span>
+                                            </span>
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
@@ -126,8 +199,8 @@
                                     <div id="detailChatMessages" class="chat-messages-box" aria-live="polite"></div>
                                     <div id="chatImageInputRow" class="chat-image-bar hidden">
                                         <div class="chat-image-actions-row">
-                                            <button type="button" id="btnTakeScreenshot" class="ui-btn ui-btn-outline btn-sm-h">📷 Captura</button>
-                                            <button type="button" id="btnPickImageFile" class="ui-btn ui-btn-outline btn-sm-h">📁 Imagen</button>
+                                            <button type="button" id="btnTakeScreenshot" class="ui-btn ui-btn-outline btn-sm-h">Captura</button>
+                                            <button type="button" id="btnPickImageFile" class="ui-btn ui-btn-outline btn-sm-h">Imagen</button>
                                             <input type="file" id="chatImageFileInput" accept="image/*" class="hidden" />
                                             <input type="text" id="detailChatImageUrl" class="ui-input" maxlength="500" placeholder="O pegá URL (https://...) / Ctrl+V" aria-label="URL de imagen adjunta" autocomplete="off" />
                                             <button type="button" id="btnClearChatImage" class="ui-btn ui-btn-outline btn-sm-h">Quitar</button>
@@ -136,6 +209,14 @@
                                             <img id="chatImagePreviewImg" src="" alt="Vista previa" class="chat-image-preview-thumb" />
                                             <span id="chatImagePreviewLabel" class="chat-image-preview-label">Imagen adjunta lista para enviar</span>
                                         </div>
+                                    </div>
+                                    <div id="chatReplyPreview" class="chat-reply-preview hidden">
+                                        <div class="chat-reply-preview-bar"></div>
+                                        <div class="chat-reply-preview-content">
+                                            <div id="chatReplyPreviewAuthor" class="chat-reply-preview-author"></div>
+                                            <div id="chatReplyPreviewText" class="chat-reply-preview-text"></div>
+                                        </div>
+                                        <button type="button" id="btnCancelReply" class="msg-icon-btn" title="Cancelar respuesta" aria-label="Cancelar respuesta">✕</button>
                                     </div>
                                     <form id="detailChatForm" class="chat-input-bar">
                                         <input type="text" id="detailChatInput" maxlength="500" placeholder="Nuevo Mensaje (o Ctrl+V para pegar captura)" aria-label="Escribir mensaje en el ticket" autocomplete="off" />
@@ -317,22 +398,25 @@
                     </div>
                 </section>
 
-                <!-- ================= TAB ADMINISTRACION (Limpia: Chat Interno + Online) ================= -->
+                <!-- ================= TAB ADMINISTRACION ================= -->
                 <section id="tab-administracion" class="view hidden">
-                    <div class="admin-top-bar">
-                        <div class="mod-control">
-                            <span class="mod-label">Moderación</span>
-                            <div class="segmented-control">
-                                <button id="btnModOn" class="seg-btn">On</button>
-                                <button id="btnModOff" class="seg-btn">Off</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="admin-main-grid">
+                    <div class="admin-layout-grid">
                         <div class="admin-chat-box">
+                            <div class="admin-chat-header">
+                                <div class="admin-chat-title">CHAT DE ADMINISTRACIÓN</div>
+                                <div class="admin-chat-sub">Canal interno de staff · <span id="adminModStatusText">Moderación activa</span></div>
+                            </div>
+                            <div id="adminChatLockedState" class="empty-state-box hidden">
+                                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                                <div class="empty-state-title">Modo moderación desactivado</div>
+                                <div class="empty-state-desc">Activá el modo moderación en el panel derecho (On) para ver y escribir en el chat interno.</div>
+                            </div>
                             <div id="internalStaffChatMessages" class="admin-chat-messages">
-                                <div class="empty-chat-text">Ningún mensaje</div>
+                                <div class="empty-state-box">
+                                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                                    <div class="empty-state-title">Sin mensajes en el chat interno</div>
+                                    <div class="empty-state-desc">Escribí un mensaje abajo para comunicarte con el equipo de staff.</div>
+                                </div>
                             </div>
                             <form id="internalStaffChatForm" class="chat-input-bar">
                                 <input type="text" id="internalStaffChatInput" maxlength="500" placeholder="Nuevo Mensaje" autocomplete="off" />
@@ -344,9 +428,22 @@
                             </form>
                         </div>
 
-                        <div class="admin-online-box">
-                            <div class="online-title">ONLINE</div>
-                            <div id="onlineStaffList" class="online-staff-list"></div>
+                        <div class="admin-side-col">
+                            <div class="admin-side-card">
+                                <div class="online-title">MODERACIÓN</div>
+                                <div class="segmented-control admin-mod-seg">
+                                    <button id="btnModOn" class="seg-btn">On</button>
+                                    <button id="btnModOff" class="seg-btn">Off</button>
+                                </div>
+                            </div>
+
+                            <div class="admin-online-box">
+                                <div class="online-title">ONLINE · <span id="onlineStaffCount">0</span></div>
+                                <div id="adminOnlineLockedState" class="empty-state-box hidden">
+                                    <div class="empty-state-desc">Activá el modo moderación para ver el staff online.</div>
+                                </div>
+                                <div id="onlineStaffList" class="online-staff-list"></div>
+                            </div>
                         </div>
                     </div>
                 </section>
